@@ -1,12 +1,13 @@
 // Tumbleworks — Crash Yard: the physics core. Verlet particles joined by
-// sticks, stepped at a fixed dt with a seeded RNG, so the same seed and the
-// same inputs always give the same collapse. No DOM, no canvas, no clock:
-// a plain Node sim can import this file and prove the rules.
+// sticks, stepped at a fixed dt from a seeded RNG, so the same seed and the
+// same inputs always produce the same collapse. No DOM, no canvas, no
+// clock: a plain Node sim can import this file and prove the rules.
 //
 // A particle is one point with a radius and a mass. A block is four
-// particles with rigid sticks; a beam is two particles with one breakable
-// stick; a wheel, ball or bomb is a single heavy particle. Circles collide
-// as particles; blocks collide through their corner particles.
+// particles held by rigid sticks; a beam is two particles with one
+// breakable stick; a wheel, ball or bomb is a single heavy particle.
+// Circles collide as particles; blocks collide through their corner
+// particles, and their edges are solid bars (see solveSegments).
 
 import { CFG } from './config.js';
 import { makeRng } from './random.js';
@@ -25,7 +26,7 @@ export function createWorld(seed) {
     bombs: [],
     effects: [],
     events: [],
-    pit: null, // {x0, x1} or null: a gap in the ground the player must bridge
+    pit: null, // {x0, x1} or null: a gap in the ground to bridge
     shake: 0, // quake impulse still to apply, px/s
   };
 }
@@ -88,9 +89,9 @@ export function addPart(world, kind, pids, sids, opts = {}) {
   return part;
 }
 
-// Pin a part in place until it is woken: its particles stop moving and
-// stop being pushed. The tower is built asleep, so it stands exactly as
-// placed until the player hits it — no slow creep, no self-collapse.
+// Pin a part in place until it is woken: its particles stop moving and stop
+// being pushed. The tower is built asleep, so it stands exactly as placed
+// until the player hits it — no slow creep, no self-collapse.
 export function sleepPart(world, part) {
   part.sleeping = true;
   for (const pid of part.pids) {
@@ -117,9 +118,9 @@ export function wakePart(world, part) {
 }
 
 // A sleeping part wakes when it loses its support (nothing under it any
-// more) or when a quake shakes the yard. Called at the top of every step.
+// more) or when a quake shakes the yard. Checked at the top of every step.
 // Support means the ground, or at least two of its particles resting on
-// particles below — one corner is not enough, a block on one corner tips.
+// particles below — one corner alone is not enough, a block on one corner tips.
 export function wakeUnsupported(world) {
   for (const part of world.parts) {
     if (!part.sleeping) continue;
@@ -181,7 +182,7 @@ export function stepWorld(world, dt = CFG.DT) {
   world.partById = new Map(world.parts.map((p) => [p.id, p]));
   wakeUnsupported(world);
 
-  // Quake: a single sideways shove shared across the whole yard.
+  // Quake: one sideways shove shared across the whole yard.
   if (world.shake !== 0) {
     const kick = world.shake * dt;
     for (const p of world.particles) {
@@ -539,10 +540,10 @@ function solveSegments(world) {
         b.px -= ex * t;
         b.py -= ey * t;
         // Kill the approach velocity along the contact normal, split by
-        // mass between the particle and the edge — the same rule as
-        // circle contact. Without this, a resting load's velocity grows
-        // step by step (gravity keeps adding it, nothing removes it) and
-        // the supporting block compresses until it tips over.
+        // mass between the particle and the edge — the same rule as circle
+        // contact. Without this, a resting load's velocity grows step by
+        // step (gravity keeps adding it, nothing removes it) and the
+        // supporting block compresses until it tips over.
         const nx0 = dx / dist;
         const ny0 = dy / dist;
         const evx0 = (a.x - a.px) * (1 - t) + (b.x - b.px) * t;

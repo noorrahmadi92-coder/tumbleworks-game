@@ -1,6 +1,6 @@
-// Tumbleworks — Crash Yard: a tiny seeded RNG (mulberry32) so a level and a
-// whole simulation play out the same way from the same seed. Nothing in the
-// game reads Math.random during a run; determinism is a feature, not luck.
+// Tumbleworks — Crash Yard: a small seeded RNG (mulberry32) so a level and
+// a whole collapse play out identically from the same seed. Nothing in the
+// game reads Math.random during a run; repeatability is a feature, not luck.
 
 export function makeRng(seed) {
   let a = seed >>> 0;

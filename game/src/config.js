@@ -1,9 +1,9 @@
-// Tumbleworks — Crash Yard: the numbers that tune the whole game.
-// One place for canvas size, gravity, part sizes and palette, so the
-// physics, the levels and the renderer all agree without re-typing.
+// Tumbleworks — Crash Yard: every number the game agrees on, in one place.
+// Canvas size, gravity, part dimensions, scoring and the palette live here
+// so physics, levels and the renderer never re-type a magic number.
 
 export const CFG = {
-  // Canvas and playfield.
+  // Playfield.
   W: 1280,
   H: 720,
   HUD_H: 46,
@@ -12,22 +12,22 @@ export const CFG = {
   LEFT_WALL: 0,
   RIGHT_WALL: 1280,
 
-  // Physics.
+  // Physics tuning.
   GRAVITY: 1600, // px / s^2
   DT: 1 / 60, // fixed step, seconds
-  ITERATIONS: 10, // stick-constraint passes per step
+  ITERATIONS: 10, // constraint passes per step
   DAMPING: 0.999, // verlet air drag per step
-  GROUND_FRICTION: 0.25, // horizontal velocity kept per ground contact step
-  WHEEL_FRICTION: 0.004, // wheels roll: almost no friction
+  GROUND_FRICTION: 0.25, // horizontal speed kept per ground-contact step
+  WHEEL_FRICTION: 0.004, // wheels barely grip, so they roll
   BALL_FRICTION: 0.12,
-  REST_THRESHOLD: 120, // px/s impact speed that counts as a thud
+  REST_THRESHOLD: 120, // px/s impact speed that earns a thud
 
   // Parts.
   BLOCK_SIZE: 56,
   BLOCK_MASS: 1,
   BEAM_MIN_LEN: 30,
-  BEAM_BREAK: 1.4, // a beam snaps when stretched 40% past its rest length
-  BEAM_SNAP: 26, // px: beam ends snap to a nearby joint
+  BEAM_BREAK: 1.4, // a beam snaps at 40% stretch past rest length
+  BEAM_SNAP: 26, // px: beam ends snap onto a nearby joint
   WHEEL_R: 26,
   WHEEL_MASS: 2,
   BALL_R: 22,
@@ -40,13 +40,13 @@ export const CFG = {
   GRID: 10, // placement snaps to a 10 px grid
 
   // Scoring.
-  DISPLACE_PX: 45, // a target part counts as down when its centre moves this far
+  DISPLACE_PX: 45, // a target counts as down when its centre moves this far
   STAR_BONUS: 250,
   ALL_DOWN_BONUS: 100,
   BRIDGE_WIN: 500,
 };
 
-// The toolbar, in order. `key` is the hotkey, `kind` the part it spawns.
+// The toolbar, left to right. `key` is the hotkey, `id` the part it spawns.
 export const TOOLS = [
   { id: 'block', key: '1', label: 'Block', sub: 'wood crate' },
   { id: 'beam', key: '2', label: 'Beam', sub: 'drag A to B' },
@@ -57,7 +57,7 @@ export const TOOLS = [
   { id: 'eraser', key: '7', label: 'Eraser', sub: 'remove' },
 ];
 
-// Modes: the three ways to play. `goal` is the one-line brief shown in the HUD.
+// The three modes. `goal` is the one-line brief shown in the HUD.
 export const MODES = {
   tower: {
     id: 'tower',
@@ -76,7 +76,7 @@ export const MODES = {
   },
 };
 
-// Palette: flat, high-contrast materials that still read at contact-sheet size.
+// Flat, high-contrast workshop materials that still read at contact-sheet size.
 export const COLORS = {
   skyTop: '#7ec8e3',
   skyBottom: '#dcefb9',
