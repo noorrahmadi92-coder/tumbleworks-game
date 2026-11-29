@@ -414,7 +414,6 @@ function drawHud(ctx, world, level, ui) {
 function drawToolbar(ctx, ui) {
   ctx.fillStyle = COLORS.toolbarBg;
   ctx.fillRect(0, CFG.TOOLBAR_Y, CFG.W, CFG.H - CFG.TOOLBAR_Y);
-  ctx.fillStyle = COLORS.toolbarBtn;
   for (const b of toolbarButtons()) {
     const sel = ui.tool === b.id;
     const action = b.id === 'play' && ui.worldPlaying;

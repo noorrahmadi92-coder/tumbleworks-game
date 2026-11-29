@@ -54,7 +54,7 @@ function shotBuild(seed) {
 
 function shotCollapse(seed) {
   const { world, level } = buildLevel('tower', seed);
-  // A heavy ball hurled at the tower + a bomb at its base, then 70 fixed
+  // A heavy ball hurled at the tower + a bomb at its base, then 50 fixed
   // steps of physics: crates in the air, beams snapping, star tipping.
   const ball = addBall(world, 620, 300);
   const bp = world.particles.find((p) => p.id === ball.pids[0]);
