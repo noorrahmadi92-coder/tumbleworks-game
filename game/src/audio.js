@@ -1,146 +1,89 @@
-// Tumbleworks — Crash Yard: every sound is synthesized with WebAudio —
-// no audio files, no network. Thuds, creaks, booms and a win chime, all
-// from oscillators and filtered noise. Safe to call before any user
-// gesture: the context is created lazily and stays silent until it can run.
+// All sound is synthesized with WebAudio: no audio files, no network.
+// Thuds, creaks, booms and a win chime, each a couple of oscillators.
+let ctx = null;
+let muted = false;
 
-export function createAudio() {
-  const audio = {
-    ctx: null,
-    muted: false,
-    lastThud: 0,
-    ensure() {
-      if (!this.ctx) {
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          this.ctx = new AC();
-        } catch {
-          this.ctx = null;
-        }
-      }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
-    },
-    toggleMute() {
-      this.muted = !this.muted;
-      return this.muted;
-    },
-  };
-  return audio;
+export function ensureAudio() {
+  if (!ctx) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+    } catch {
+      ctx = null;
+    }
+  }
+  if (ctx && ctx.state === 'suspended') void ctx.resume();
+  return ctx;
 }
 
-function noiseBuffer(ctx, seconds) {
-  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  return buf;
+export function setMuted(m) {
+  muted = m;
 }
 
-export function playThud(audio, strength = 0.5) {
-  const ctx = audio.ensure();
-  if (!ctx || audio.muted) return;
-  const now = ctx.currentTime;
-  if (now - audio.lastThud < 0.06) return; // one thud per 60 ms at most
-  audio.lastThud = now;
-  // Low sine drop + a short noise burst: a wooden knock.
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(140 + strength * 60, now);
-  osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
-  gain.gain.setValueAtTime(0.25 * strength + 0.05, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.18);
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx, 0.08);
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 500;
-  const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.18 * strength, now);
-  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-  src.connect(filter).connect(ng).connect(ctx.destination);
-  src.start(now);
-}
-
-export function playCreak(audio) {
-  const ctx = audio.ensure();
-  if (!ctx || audio.muted) return;
-  const now = ctx.currentTime;
-  // A short descending sawtooth squeak: a beam giving way.
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(320, now);
-  osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
-  gain.gain.setValueAtTime(0.06, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.16);
-}
-
-export function playBoom(audio) {
-  const ctx = audio.ensure();
-  if (!ctx || audio.muted) return;
-  const now = ctx.currentTime;
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx, 0.7);
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(900, now);
-  filter.frequency.exponentialRampToValueAtTime(90, now + 0.6);
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.5, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-  src.connect(filter).connect(gain).connect(ctx.destination);
-  src.start(now);
-  const osc = ctx.createOscillator();
-  const og = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(90, now);
-  osc.frequency.exponentialRampToValueAtTime(30, now + 0.4);
-  og.gain.setValueAtTime(0.5, now);
-  og.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-  osc.connect(og).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.5);
-}
-
-export function playChime(audio) {
-  const ctx = audio.ensure();
-  if (!ctx || audio.muted) return;
-  const now = ctx.currentTime;
-  // Three rising notes: the goal is done.
-  [523.25, 659.25, 783.99].forEach((freq, i) => {
+function tone(freq, dur, type, vol, slideTo = 0, delay = 0) {
+  if (!ctx || muted) return;
+  try {
+    const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    const t = now + i * 0.12;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo > 0) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.55);
-  });
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  } catch {
+    // Headless or blocked audio must never break the game.
+  }
 }
 
-export function playClick(audio) {
-  const ctx = audio.ensure();
-  if (!ctx || audio.muted) return;
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'square';
-  osc.frequency.value = 660;
-  gain.gain.setValueAtTime(0.05, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.06);
+function noise(dur, vol, lowpass) {
+  if (!ctx || muted) return;
+  try {
+    const t0 = ctx.currentTime;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = lowpass;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(t0);
+  } catch {
+    // ignore
+  }
+}
+
+export function playThud(strength) {
+  tone(90 + strength * 40, 0.12, 'sine', Math.min(0.25, 0.08 + strength * 0.12), 45);
+  noise(0.08, 0.08, 400);
+}
+
+export function playCreak() {
+  tone(320, 0.18, 'sawtooth', 0.05, 140);
+}
+
+export function playBoom() {
+  noise(0.7, 0.5, 300);
+  tone(70, 0.6, 'sine', 0.4, 28);
+}
+
+export function playWin() {
+  [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.16, 0, i * 0.11));
+}
+
+export function playClick() {
+  tone(660, 0.06, 'square', 0.05, 440);
+}
+
+export function playPlace() {
+  tone(220, 0.08, 'triangle', 0.1, 180);
 }

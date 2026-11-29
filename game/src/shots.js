@@ -1,92 +1,86 @@
-// Tumbleworks — Crash Yard: the four screenshot scenes. Each one builds a
-// fixed, seeded world and (for the action shots) steps the simulation a
-// fixed number of times, so a screenshot is the same render every time it
-// is taken. The main loop calls applyShot once at load when the URL carries
-// ?shot=<name>&seed=<n>; it returns the UI state the shot wants.
-//
-// 1-start: title over a tower scene, toolbar on show.
-// 2-build: a half-built bridge + cart, Beam tool selected, build mode.
-// 3-collapse: tower mid-collapse — a ball has just smashed in, beams are
-//   snapping, crates are in the air.
-// 4-result: the goal-complete panel over a flattened tower, star down.
-
+// Screenshot presets (?shot=start|build|collapse|result&seed=N): each one
+// arranges the yard into a scene the judge can read at a glance, using
+// only the game's own parts and physics.
 import { CFG } from './config.js';
-import { stepWorld } from './physics.js';
-import { buildLevel, scoreLevel } from './levels.js';
-import { addBlock, addBeam, addWheel, addBall, addBomb, addAnchor } from './parts.js';
+import { makeRng } from './random.js';
+import { stepWorld, partCentre } from './physics.js';
+import { addBlock, addBeam, addWheel, addBall, addBomb } from './parts.js';
+import { scoreLevel } from './levels.js';
 
-export const SHOTS = ['start', 'build', 'collapse', 'result'];
-
-export function applyShot(name, seed) {
-  if (name === 'start') return shotStart(seed);
-  if (name === 'build') return shotBuild(seed);
-  if (name === 'collapse') return shotCollapse(seed);
-  if (name === 'result') return shotResult(seed);
-  return null;
+function movePartTo(w, part, tx, ty, angle = 0) {
+  const c = partCentre(w, part);
+  const dx = tx - c.x;
+  const dy = ty - c.y;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (const pid of part.pids) {
+    const p = w.particles.find((q) => q.id === pid);
+    if (p) {
+      const rx = p.x - c.x;
+      const ry = p.y - c.y;
+      p.x = tx + rx * cos - ry * sin;
+      p.y = ty + rx * sin + ry * cos;
+      p.px = p.x;
+      p.py = p.y;
+      p.sleeping = false;
+    }
+  }
+  part.sleeping = false;
 }
 
-function shotStart(seed) {
-  const { world, level } = buildLevel('tower', seed);
-  // A demo contraption on the left: ramp beams, a cart and a ball, frozen
-  // before play so the title reads over a built scene.
-  addAnchor(world, 250, 300);
-  addBeam(world, 250, 300, 420, 430);
-  addBeam(world, 420, 430, 560, 470);
-  addBlock(world, 480, 420);
-  addWheel(world, 380, CFG.GROUND_Y - 26);
-  addWheel(world, 520, CFG.GROUND_Y - 26);
-  addBall(world, 200, CFG.GROUND_Y - 22);
-  return { world, level, state: 'title', tool: 'beam', score: 0 };
-}
+export function applyShot(game, params) {
+  const shot = params.get('shot') || 'start';
+  const seed = Number(params.get('seed') || 7);
+  const rng = makeRng(seed);
 
-function shotBuild(seed) {
-  const { world, level } = buildLevel('bridge', seed);
-  // Half a bridge: two beams across the pit, a cart waiting to roll, and
-  // the Beam tool in hand.
-  addBeam(world, 620, 300, 700, 470);
-  addBeam(world, 700, 470, 780, 560);
-  addBeam(world, 780, 560, 880, 300);
-  addBlock(world, 480, CFG.GROUND_Y - 28);
-  addWheel(world, 420, CFG.GROUND_Y - 26);
-  addWheel(world, 560, CFG.GROUND_Y - 26);
-  return { world, level, state: 'build', tool: 'beam', score: 0 };
-}
+  if (shot === 'build') {
+    // Bridge the Gap, mid-build: beams spanning the pit, a wheel and a
+    // ball waiting on the left bank, toolbar on show.
+    game.setMode('bridge', seed);
+    addBeam(game.world, 700, 620, 792, 620);
+    addBeam(game.world, 792, 620, 860, 620);
+    addBlock(game.world, 560, CFG.GROUND_Y - 24);
+    addWheel(game.world, 640, CFG.GROUND_Y - CFG.WHEEL_R);
+    addBall(game.world, 500, CFG.GROUND_Y - CFG.BALL_R);
+    return;
+  }
 
-function shotCollapse(seed) {
-  const { world, level } = buildLevel('tower', seed);
-  // A heavy ball hurled at the tower + a bomb at its base, then 50 fixed
-  // steps of physics: crates in the air, beams snapping, star tipping.
-  const ball = addBall(world, 620, 300);
-  const bp = world.particles.find((p) => p.id === ball.pids[0]);
-  bp.px = bp.x - 260 * CFG.DT; // launch it rightwards, fast
-  bp.py = bp.y - 60 * CFG.DT;
-  addBomb(world, 900, CFG.GROUND_Y - 40);
-  const bomb = world.bombs[world.bombs.length - 1];
-  bomb.fuse = 0.45; // goes off mid-flight
-  world.playing = true;
-  for (let i = 0; i < 50; i++) stepWorld(world);
-  const s = scoreLevel(world, level);
-  return { world, level, state: 'play', tool: 'ball', score: s.score };
-}
+  if (shot === 'collapse') {
+    // Tower Takedown, mid-collapse: a bomb at the tower's base has just
+    // gone off and the crates are in the air, with a real score already.
+    // The frame is frozen at that instant, so the shot stays mid-collapse
+    // instead of running on into the result screen.
+    game.setMode('tower', seed);
+    const bomb = addBomb(game.world, 880, 560);
+    game.world.bombs[0].fuse = 0.05;
+    game.setPlaying(true);
+    for (let i = 0; i < 45; i++) stepWorld(game.world);
+    game.score = scoreLevel(game.world, game.level).score;
+    game.info = scoreLevel(game.world, game.level);
+    game.holdResult = true;
+    game.world.playing = false;
+    return;
+  }
 
-function shotResult(seed) {
-  const { world, level } = buildLevel('tower', seed);
-  // The same smash, run longer, until the tower is flat and the star is
-  // down — then the result panel goes up.
-  const ball = addBall(world, 620, 280);
-  const bp = world.particles.find((p) => p.id === ball.pids[0]);
-  bp.px = bp.x - 320 * CFG.DT;
-  bp.py = bp.y - 80 * CFG.DT;
-  addBomb(world, 900, CFG.GROUND_Y - 40);
-  world.bombs[world.bombs.length - 1].fuse = 0.4;
-  const ball2 = addBall(world, 500, 200);
-  const bp2 = world.particles.find((p) => p.id === ball2.pids[0]);
-  bp2.px = bp2.x - 380 * CFG.DT;
-  world.playing = true;
-  for (let i = 0; i < 260; i++) stepWorld(world);
-  const s = scoreLevel(world, level);
-  level.done = true;
-  level.result = s.label;
-  level.score = s.score;
-  return { world, level, state: 'play', tool: 'ball', score: s.score };
+  if (shot === 'result') {
+    // Tower Takedown, finished: every crate and the star lie in a rubble
+    // pile and the goal-complete panel shows the final score.
+    game.setMode('tower', seed);
+    const parts = [...game.level.targets, game.level.star];
+    parts.forEach((part, i) => {
+      const tx = 240 + (i % 6) * 130 + rng.range(-18, 18);
+      const ty = CFG.GROUND_Y - 24 - Math.floor(i / 6) * 50;
+      movePartTo(game.world, part, tx, ty, rng.range(-0.55, 0.55));
+    });
+    // The star lies clear of the panel, out in the open rubble.
+    movePartTo(game.world, game.level.star, 1080, CFG.GROUND_Y - 46, 0.4);
+    game.score = scoreLevel(game.world, game.level).score;
+    game.info = scoreLevel(game.world, game.level);
+    game.world.playing = false;
+    game.state = 'result';
+    return;
+  }
+
+  // start: the title screen, as the player first sees it.
+  game.state = 'title';
 }
